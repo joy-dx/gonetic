@@ -11,9 +11,9 @@ import (
 	"github.com/joy-dx/gonetic/v2/relays"
 )
 
-func (s *NetSvc) State() *dto.NetState {
+func (s *NetSvc) State() dto.NetState {
 
-	return &dto.NetState{
+	return dto.NetState{
 		ExtraHeaders:             s.cfg.ExtraHeaders,
 		RequestTimeout:           s.cfg.RequestTimeout,
 		UserAgent:                s.cfg.UserAgent,
@@ -30,7 +30,7 @@ func isCurlAvailable() bool {
 	return err == nil
 }
 
-func (s *NetSvc) Hydrate(ctx context.Context) error {
+func (s *NetSvc) Hydrate(_ context.Context) error {
 	if s.cfg == nil {
 		return errors.New("no net config")
 	}
