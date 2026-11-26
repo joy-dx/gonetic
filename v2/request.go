@@ -12,6 +12,53 @@ import (
 	"github.com/joy-dx/gonetic/v2/utils"
 )
 
+type ErrClientConfigMismatch struct {
+	ClientRef  string
+	ClientType string
+	RequestRef string
+}
+
+func (e ErrClientConfigMismatch) Error() string {
+	return fmt.Sprintf(
+		"client type mismatch: client=%s(%s) req=%s",
+		e.ClientRef,
+		e.ClientType,
+		e.RequestRef,
+	)
+}
+
+type ErrClientNotFound struct {
+	ClientRef string
+}
+
+func (e ErrClientNotFound) Error() string {
+	return fmt.Sprintf("client not found: %s", e.ClientRef)
+}
+
+type ErrRequestProcessing struct {
+	Err error
+}
+
+func (e ErrRequestProcessing) Error() string {
+	return fmt.Sprintf("request processing error: %s", e.Err.Error())
+}
+func (e ErrRequestProcessing) Unwrap() error {
+	return e.Err
+}
+
+type ErrServerError struct {
+	Code int
+}
+
+func (e ErrServerError) Error() string {
+	return fmt.Sprintf("server error: %d", e.Code)
+}
+
+var (
+	ErrNilClientRef     = errors.New("no client ref")
+	ErrNilRequestConfig = errors.New("no client ref")
+)
+
 // Get RequestWithRetry
 func (s *NetSvc) Get(ctx context.Context, url string, withRetry bool) (dto.Response, error) {
 	httpRequestConfig := httpclient.DefaultHTTPRequestConfig()
@@ -70,7 +117,7 @@ func (s *NetSvc) RequestWithRetry(ctx context.Context, cfg *dto.RequestConfig) (
 		}
 
 		if resp.StatusCode >= 500 {
-			lastErr = fmt.Errorf("server error (%d)", resp.StatusCode)
+			lastErr = ErrServerError{resp.StatusCode}
 			if attempt < cfg.MaxRetries {
 				continue
 			}
@@ -90,11 +137,11 @@ func (s *NetSvc) RequestWithRetry(ctx context.Context, cfg *dto.RequestConfig) (
 func (s *NetSvc) RequestOnce(ctx context.Context, cfg *dto.RequestConfig) (dto.Response, error) {
 
 	if cfg.ClientRef == "" {
-		return dto.Response{}, errors.New("nil ClientRef provided")
+		return dto.Response{}, ErrNilClientRef
 	}
 
 	if cfg.ReqConfig == nil {
-		return dto.Response{}, errors.New("nil ReqConfig provided")
+		return dto.Response{}, ErrNilRequestConfig
 	}
 
 	if cfg.TaskName == "" {
@@ -103,17 +150,16 @@ func (s *NetSvc) RequestOnce(ctx context.Context, cfg *dto.RequestConfig) (dto.R
 
 	netClient, isOK := s.clients[cfg.ClientRef]
 	if !isOK {
-		return dto.Response{}, fmt.Errorf("client not found: %s", cfg.ClientRef)
+		return dto.Response{}, ErrClientNotFound{ClientRef: cfg.ClientRef}
 	}
 
 	// Sanity check that the req config matches the client type to avoid later casting confusion
 	if netClient.Type() != cfg.ReqConfig.Ref() {
-		return dto.Response{}, fmt.Errorf(
-			"client type mismatch: client=%s(%s) req=%s",
-			cfg.ClientRef,
-			netClient.Type(),
-			cfg.ReqConfig.Ref(),
-		)
+		return dto.Response{}, ErrClientConfigMismatch{
+			ClientRef:  cfg.ClientRef,
+			ClientType: string(netClient.Type()),
+			RequestRef: string(cfg.ReqConfig.Ref()),
+		}
 	}
 
 	if cfg.Timeout > 0 {
@@ -124,7 +170,7 @@ func (s *NetSvc) RequestOnce(ctx context.Context, cfg *dto.RequestConfig) (dto.R
 
 	response, err := netClient.ProcessRequest(ctx, cfg)
 	if err != nil {
-		return response, fmt.Errorf("perform request: %w", err)
+		return response, ErrRequestProcessing{Err: err}
 	}
 
 	if cfg.ResponseObject != nil && len(response.Body) > 0 {
