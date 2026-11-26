@@ -124,7 +124,7 @@ func (s *NetSvc) RequestOnce(ctx context.Context, cfg *dto.RequestConfig) (dto.R
 
 	response, err := netClient.ProcessRequest(ctx, cfg)
 	if err != nil {
-		return dto.Response{}, fmt.Errorf("perform request: %w", err)
+		return response, fmt.Errorf("perform request: %w", err)
 	}
 
 	if cfg.ResponseObject != nil && len(response.Body) > 0 {
